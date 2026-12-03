@@ -1,0 +1,31 @@
+<section class="card">
+  <h1>The FORTRAN framework for numerically ambitious applications.</h1>
+  <p>This page was rendered by a compiled FORTRAN program, spawned by lighttpd for this request alone,
+     and it will exit the moment you finish reading this sentence.</p>
+  <p class="muted">Compiler: {{ compiler }}</p>
+</section>
+
+<section class="card">
+  <h2>Punch templates speak edit descriptors</h2>
+  <table>
+    <tr><th>Template</th><th>Output</th></tr>
+    <tr><td><code>&#123;&#123; pi &#125;&#125;</code></td><td>{{ pi }}</td></tr>
+    <tr><td><code>&#123;&#123; pi | F8.3 &#125;&#125;</code></td><td>{{ pi | F8.3 }}</td></tr>
+    <tr><td><code>&#123;&#123; pi | ES12.4 &#125;&#125;</code></td><td>{{ pi | ES12.4 }}</td></tr>
+    <tr><td><code>&#123;&#123; year | B0 &#125;&#125;</code></td><td>{{ year | B0 }}</td></tr>
+    <tr><td><code>&#123;&#123; year | Z0 &#125;&#125;</code></td><td>{{ year | Z0 }}</td></tr>
+  </table>
+</section>
+
+<section class="card">
+  <h2>Eloquent 77</h2>
+  <p><span class="big">{{ papers }}</span> fixed-width records in <code>database/papers.dat</code>.
+     <a href="/papers">Browse them</a>, or try <a href="/papers?utm_source=reddit">this link with a tracking parameter</a>
+     and meet the <code>IMPLICIT NONE</code> middleware.</p>
+</section>
+
+<section class="card">
+  <h2>Benchmarks, in the only unit that matters</h2>
+  <p><a href="/benchmark?n=512">/benchmark?n=512</a> multiplies two 512&times;512 matrices on every request and reports GFLOPS.
+     Your Node.js framework cannot do this. It can, but it won't enjoy it.</p>
+</section>

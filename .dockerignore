@@ -1,0 +1,7 @@
+build
+bin
+fortisan
+public/index.cgi
+database/*.dat
+storage
+.git

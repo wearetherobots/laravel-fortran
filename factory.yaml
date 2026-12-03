@@ -1,0 +1,80 @@
+# watr factory contract for wearetherobots/laravel-fortran.
+# v0.1 was bootstrapped by hand (with Claude); every change after that is meant to arrive
+# through the factory: a Linear issue in, a gated PR out. Green only comes from the gate.
+version: 1
+repo: wearetherobots/laravel-fortran
+lang: other
+
+runtime:
+  setup: "make"
+  prepare: "make"
+  link_dirs: []
+  env:
+    FC: "gfortran"
+
+lanes:
+  default: open
+  closed:
+    - { glob: "framework/http.f90|framework/middleware.f90", reason: "request parsing and security middleware" }
+    - { glob: "Makefile|Dockerfile|.github/**", reason: "build, release and CI" }
+    - { glob: "README*|LICENSE", reason: "public face: a human reviews the jokes" }
+  modes:
+    open:
+      mode: contain
+      ladder:
+        - { harness: claude_code, model: "claude-sonnet-5-5" }
+        - { harness: claude_code, model: "claude-opus-5-5" }
+      auditor: "claude-sonnet-5-5"
+      budget_usd: 3
+      max_turns: 40
+    closed: { mode: assist, builder: { harness: claude_code, model: "claude-opus-5-5" }, auditor: "claude-sonnet-5-5", budget_usd: 4, max_turns: 60 }
+
+blocked:
+  - "factory.yaml"
+  - ".github/**"
+  - "tests/e2e.sh"
+allow_new_tests: ["tests/*.f90", "tests/*.sh"]
+append_only: ["tests/test_framework.f90"]
+unit_allowlist_required: false
+
+deny_commands:
+  - "git push"
+  - "gh "
+  - "sudo "
+  - "docker "
+  - "rm -rf /"
+
+sensors:
+  secrets:
+    cmd: "gitleaks git {repo} --log-opts=\"{base}..{head}\" --report-format json --report-path {out}/gitleaks.json --no-banner --redact"
+    cost: 1
+  build:
+    cmd: "make clean >/dev/null && make"
+    cost: 2
+  warnings:
+    # -Wall must stay quiet: a new compiler warning is a red, not a vibe.
+    cmd: "make clean >/dev/null && ! make 2>&1 | grep -E 'Warning:'"
+    cost: 2
+    when: { paths: ["**/*.f90", "Makefile"] }
+  unit:
+    cmd: "make bin/tests && ./bin/tests"
+    cost: 3
+  e2e:
+    cmd: "make && ./tests/e2e.sh"
+    cost: 3
+    timeout_s: 300
+  fail_to_pass:
+    runner: "make bin/tests && ./bin/tests"
+    test_glob: "tests/*.f90"
+    link_dirs: []
+    timeout_s: 300
+
+evidence:
+  dir: .factory/evidence
+  spec: true
+  required_for_lane:
+    open: []
+    closed: []
+
+jev:
+  enabled: true

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laravel for FORTRAN</title>
+<style>
+  :root { --ink:#1b1b1b; --card:#f4ecd8; --line:#c9b98f; --accent:#b4321f; --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#e8dfc8; color:var(--ink); font-family:var(--mono); font-size:15px; line-height:1.55; }
+  header, main, footer { max-width: 80ch; margin: 0 auto; padding: 1.25rem 1rem; }
+  header { display:flex; justify-content:space-between; align-items:baseline; border-bottom:2px dashed var(--line); }
+  header a { color:var(--ink); text-decoration:none; font-weight:700; letter-spacing:.04em; }
+  nav a { margin-left:1.25rem; font-weight:400; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:2px 18px 2px 2px; padding:1.25rem 1.5rem; margin:1.25rem 0;
+          background-image: repeating-linear-gradient(to bottom, transparent 0 1.55em, rgba(180,50,31,.07) 1.55em calc(1.55em + 1px)); }
+  h1 { font-size:1.6rem; margin:.2rem 0 .6rem; text-transform:uppercase; letter-spacing:.06em; }
+  h2 { font-size:1.05rem; text-transform:uppercase; letter-spacing:.06em; margin:0 0 .5rem; }
+  code, pre { font-family:var(--mono); }
+  pre { background:#1b1b1b; color:#e8dfc8; padding:1rem; overflow:auto; border-radius:2px; white-space:pre-wrap; }
+  table { width:100%; border-collapse:collapse; }
+  td, th { text-align:left; padding:.35rem .5rem; border-bottom:1px dotted var(--line); vertical-align:top; }
+  th { text-transform:uppercase; font-size:.8rem; letter-spacing:.08em; }
+  a { color:var(--accent); }
+  input, button { font-family:var(--mono); font-size:15px; padding:.4rem .6rem; border:1px solid var(--line); background:#fffaf0; }
+  button { background:var(--ink); color:var(--card); cursor:pointer; text-transform:uppercase; letter-spacing:.06em; }
+  .muted { color:#6b5f45; }
+  .big { font-size:2.4rem; font-weight:700; color:var(--accent); }
+  footer { border-top:2px dashed var(--line); font-size:.8rem; color:#6b5f45; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">LARAVEL FOR FORTRAN</a>
+  <nav><a href="/papers">Papers</a><a href="/api/papers">API</a><a href="/benchmark">GFLOPS</a></nav>
+</header>
+<main>
+{!! content !!}
+</main>
+<footer>
+  C     UNOFFICIAL, SATIRICAL, AND COMPILED. NOT AFFILIATED WITH LARAVEL OR LARAVEL HOLDINGS INC.<br>
+  C     A <a href="https://github.com/wearetherobots">WATR</a> EXPERIMENT. INDEXED FROM 1.
+</footer>
+</body>
+</html>
