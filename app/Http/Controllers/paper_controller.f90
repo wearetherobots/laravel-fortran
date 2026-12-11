@@ -6,7 +6,7 @@ module app_paper_controller
   use app_models_paper
   implicit none
   private
-  public :: paper_index, paper_show, paper_store, paper_api_index
+  public :: paper_index, paper_show, paper_store, paper_update, paper_destroy, paper_api_index
 
 contains
 
@@ -89,6 +89,69 @@ contains
     id = papers%create(attrs)
     call res%redirect('/papers/'//str(id))
   end subroutine paper_store
+
+  !> PUT /papers/{id}: change only the fields that were sent.
+  subroutine paper_update(req, res)
+    type(request_t), intent(inout) :: req
+    type(response_t), intent(inout) :: res
+    type(model_t) :: papers
+    type(kv_t), allocatable :: attrs(:), ctx(:)
+    integer :: id, year, ios
+    logical :: bad
+    character(len=:), allocatable :: v
+
+    id = to_int(req%param('id'))
+    allocate (attrs(0))
+    bad = .false.
+    if (kv_has(req%input, 'title')) then
+      v = trim(adjustl(req%get('title')))
+      bad = len(v) == 0
+      call kv_set(attrs, 'title', v)
+    end if
+    if (kv_has(req%input, 'author')) call kv_set(attrs, 'author', trim(adjustl(req%get('author'))))
+    if (kv_has(req%input, 'year')) then
+      v = req%get('year')
+      read (v, *, iostat=ios) year
+      bad = bad .or. ios /= 0 .or. year < 1 .or. year > 9999
+      call kv_set(attrs, 'year', str(year))
+    end if
+    if (bad) then
+      call kv_set(ctx, 'status', '422')
+      call kv_set(ctx, 'title', 'Validation Failed')
+      call kv_set(ctx, 'detail', 'A title cannot be blank and the year must fit in I4.')
+      call res%html(view('errors.generic', ctx, 'layouts.app'), 422)
+      return
+    end if
+    papers = paper()
+    if (.not. papers%update(id, attrs)) then
+      call not_found(res, req%param('id'))
+      return
+    end if
+    call res%redirect('/papers/'//str(id))
+  end subroutine paper_update
+
+  !> DELETE /papers/{id}: soft delete, then back to the deck.
+  subroutine paper_destroy(req, res)
+    type(request_t), intent(inout) :: req
+    type(response_t), intent(inout) :: res
+    type(model_t) :: papers
+    papers = paper()
+    if (.not. papers%delete(to_int(req%param('id')))) then
+      call not_found(res, req%param('id'))
+      return
+    end if
+    call res%redirect('/papers')
+  end subroutine paper_destroy
+
+  subroutine not_found(res, raw)
+    type(response_t), intent(inout) :: res
+    character(len=*), intent(in) :: raw
+    type(kv_t), allocatable :: ctx(:)
+    call kv_set(ctx, 'status', '404')
+    call kv_set(ctx, 'title', 'Record Not Found')
+    call kv_set(ctx, 'detail', 'READ error: end of file on unit papers, record '//raw//'.')
+    call res%html(view('errors.generic', ctx, 'layouts.app'), 404)
+  end subroutine not_found
 
   subroutine paper_api_index(req, res)
     type(request_t), intent(inout) :: req
