@@ -6,7 +6,7 @@ module fv_routing
   implicit none
   private
 
-  public :: action_i, route_t, routes, route_get, route_post, route_find, route_match, route_list
+  public :: action_i, route_t, routes, route_get, route_post, route_put, route_delete, route_find, route_match, route_list
 
   abstract interface
     subroutine action_i(req, res)
@@ -54,6 +54,20 @@ contains
     character(len=*), intent(in), optional :: name, declares
     call route_add('POST', pattern, action, name, declares)
   end subroutine route_post
+
+  subroutine route_put(pattern, action, name, declares)
+    character(len=*), intent(in) :: pattern
+    procedure(action_i) :: action
+    character(len=*), intent(in), optional :: name, declares
+    call route_add('PUT', pattern, action, name, declares)
+  end subroutine route_put
+
+  subroutine route_delete(pattern, action, name, declares)
+    character(len=*), intent(in) :: pattern
+    procedure(action_i) :: action
+    character(len=*), intent(in), optional :: name, declares
+    call route_add('DELETE', pattern, action, name, declares)
+  end subroutine route_delete
 
   !> Match "/papers/{id}" against "/papers/7", capturing id=7.
   logical function route_match(pattern, path, params)

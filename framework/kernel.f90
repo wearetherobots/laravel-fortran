@@ -22,6 +22,13 @@ contains
     type(kv_t), allocatable :: ctx(:)
 
     halt = .false.
+    ! Method spoofing: HTML forms can only POST, so `_method=PUT|DELETE` picks the real verb.
+    if (req%method == 'POST') then
+      select case (upper(req%get('_method')))
+      case ('PUT', 'DELETE')
+        req%method = upper(req%get('_method'))
+      end select
+    end if
     idx = route_find(req%method, req%path, req%params)
 
     if (idx == 0) then
