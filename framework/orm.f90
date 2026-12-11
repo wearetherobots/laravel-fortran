@@ -2,10 +2,11 @@
 !
 ! Every table is a file of fixed-width records. Record N lives at byte (N-1)*RECL+1.
 ! Primary keys start at 1, as Backus intended. Strings longer than their column are truncated,
-! as nature intended.
+! as nature intended. A soft-deleted record keeps its slot but is overwritten with NUL bytes,
+! so ids never shift and RECL stays the sum of the column widths.
 module fv_orm
   use fv_str
-  use fv_http, only: kv_t, kv_get, kv_set
+  use fv_http, only: kv_t, kv_get, kv_set, kv_has
   implicit none
   private
 
@@ -29,10 +30,13 @@ module fv_orm
   contains
     procedure :: recl => model_recl
     procedure :: path => model_path
+    procedure :: slots => model_slots
     procedure :: count => model_count
     procedure :: find => model_find
     procedure :: all => model_all
     procedure :: create => model_create
+    procedure :: update => model_update
+    procedure :: delete => model_delete
     procedure :: migrate => model_migrate
   end type model_t
 
@@ -77,14 +81,55 @@ contains
     close (u)
   end subroutine model_migrate
 
-  integer function model_count(self)
+  !> Records in the file, deleted or not. The next id is slots()+1.
+  integer function model_slots(self)
     class(model_t), intent(in) :: self
     integer :: n
     logical :: exists
     inquire (file=self%path(), exist=exists, size=n)
-    model_count = 0
-    if (exists .and. n > 0) model_count = n/self%recl()
+    model_slots = 0
+    if (exists .and. n > 0) model_slots = n/self%recl()
+  end function model_slots
+
+  !> Live records only: soft-deleted ones are not counted, as in Laravel.
+  integer function model_count(self)
+    class(model_t), intent(in) :: self
+    model_count = size(self%all())
   end function model_count
+
+  !> Rewrite only the given columns of record id, in place. False if id is missing or deleted.
+  logical function model_update(self, id, attrs)
+    class(model_t), intent(in) :: self
+    integer, intent(in) :: id
+    type(kv_t), allocatable, intent(in) :: attrs(:)
+    type(row_t) :: row
+    integer :: u, i, pos
+    model_update = self%find(id, row)
+    if (.not. model_update) return
+    pos = (id - 1)*self%recl() + 1
+    open (newunit=u, file=self%path(), access='stream', form='unformatted', status='old', &
+          action='readwrite')
+    do i = 1, size(self%cols)
+      if (kv_has(attrs, self%cols(i)%name)) &
+        write (u, pos=pos) pad(kv_get(attrs, self%cols(i)%name), self%cols(i)%width)
+      pos = pos + self%cols(i)%width
+    end do
+    close (u)
+  end function model_update
+
+  !> Soft delete: blank the slot with NUL bytes. False if id is missing or already deleted.
+  logical function model_delete(self, id)
+    class(model_t), intent(in) :: self
+    integer, intent(in) :: id
+    type(row_t) :: row
+    integer :: u
+    model_delete = self%find(id, row)
+    if (.not. model_delete) return
+    open (newunit=u, file=self%path(), access='stream', form='unformatted', status='old', &
+          action='readwrite')
+    write (u, pos=(id - 1)*self%recl() + 1) repeat(char(0), self%recl())
+    close (u)
+  end function model_delete
 
   function model_create(self, attrs) result(id)
     class(model_t), intent(in) :: self
@@ -96,7 +141,7 @@ contains
     do i = 1, size(self%cols)
       rec = rec//pad(kv_get(attrs, self%cols(i)%name), self%cols(i)%width)
     end do
-    id = self%count() + 1
+    id = self%slots() + 1
     pos = (id - 1)*self%recl() + 1
     open (newunit=u, file=self%path(), access='stream', form='unformatted', status='unknown', &
           action='readwrite')
@@ -112,7 +157,7 @@ contains
     character(len=:), allocatable :: rec
 
     model_find = .false.
-    if (id < 1 .or. id > self%count()) return
+    if (id < 1 .or. id > self%slots()) return
     allocate (character(len=self%recl()) :: rec)
     open (newunit=u, file=self%path(), access='stream', form='unformatted', status='old', &
           action='read', iostat=ios)
@@ -120,6 +165,7 @@ contains
     read (u, pos=(id - 1)*self%recl() + 1, iostat=ios) rec
     close (u)
     if (ios /= 0) return
+    if (verify(rec, char(0)) == 0) return ! soft-deleted
 
     row%id = id
     allocate (row%attrs(0))
@@ -137,7 +183,7 @@ contains
     type(row_t) :: r
     integer :: i
     allocate (rows(0))
-    do i = 1, self%count()
+    do i = 1, self%slots()
       if (self%find(i, r)) rows = [rows, r]
     end do
   end function model_all

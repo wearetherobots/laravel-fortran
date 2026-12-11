@@ -17,6 +17,8 @@ contains
     call route_get('/papers', paper_index, 'papers.index')
     call route_post('/papers', paper_store, 'papers.store', declares='title,author,year')
     call route_get('/papers/{id}', paper_show, 'papers.show')
+    call route_put('/papers/{id}', paper_update, 'papers.update', declares='title,author,year')
+    call route_delete('/papers/{id}', paper_destroy, 'papers.destroy')
     call route_get('/api/papers', paper_api_index, 'api.papers.index')
     call route_get('/benchmark', benchmark_run, 'benchmark', declares='n')
 
