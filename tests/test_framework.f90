@@ -19,6 +19,7 @@ program test_framework
   call test_orm_update()
   call test_orm_delete()
   call test_method_spoofing()
+  call test_make_model()
 
   write (*, '(A)') ''
   write (*, '(A)') '  Tests: '//str(passed)//' passed, '//str(failed)//' failed'
@@ -248,5 +249,62 @@ contains
     req%csrf = 'test-token-0123456789abcdef0123456789'
     req%csrf_is_new = .true.
   end function fake
+
+  !> fortisan make:model (WE-1381). Builds the CLI, generates a throwaway model, removes it.
+  subroutine test_make_model()
+    character(len=*), parameter :: path = 'app/Models/zzmakemodel.f90', out = 'build/make_model.out'
+    character(len=:), allocatable :: src, log
+    integer :: rc
+    call execute_command_line('make -s fortisan >/dev/null 2>&1', exitstat=rc)
+    call check('make:model: fortisan builds', rc == 0)
+    call execute_command_line('rm -f '//path)
+
+    rc = sh('./fortisan make:model ZzMakeModel --columns=name:64,flops:12')
+    src = slurp(path)
+    log = slurp(out)
+    call check('make:model writes app/Models/zzmakemodel.f90', rc == 0 .and. len(src) > 0)
+    call check('make:model module app_models_zzmakemodel', index(src, 'module app_models_zzmakemodel') > 0)
+    call check('make:model function returns the model', index(src, 'function zzmakemodel() result(m)') > 0 .and. &
+      index(src, "m = model('zzmakemodels', [column('name', 64), column('flops', 12)])") > 0)
+    call check('make:model prints RECL (sum of widths)', index(log, 'RECL=76') > 0)
+    call check('make:model hints database/migrate.f90', index(log, 'database/migrate.f90') > 0)
+
+    rc = sh('./fortisan make:model ZzMakeModel --columns=name:32')
+    call check('make:model refuses to overwrite (exit 1, ERROR)', rc == 1 .and. index(slurp(out), 'ERROR') > 0 &
+      .and. slurp(path) == src)
+    call execute_command_line('rm -f '//path)
+
+    rc = sh('./fortisan make:model ZzMakeModel --columns=')
+    call check('make:model rejects empty --columns', rc == 1 .and. index(slurp(out), 'ERROR') > 0)
+    rc = sh('./fortisan make:model ZzMakeModel --columns=name:abc')
+    call check('make:model rejects non-integer width', rc == 1 .and. index(slurp(out), 'ERROR') > 0 &
+      .and. len(slurp(path)) == 0)
+
+    rc = sh('./fortisan help')
+    call check('help lists make:model', index(slurp(out), 'make:model') > 0)
+  end subroutine test_make_model
+
+  !> Run a shell command, output to build/make_model.out; returns the exit status.
+  integer function sh(cmd)
+    character(len=*), intent(in) :: cmd
+    call execute_command_line(cmd//' >build/make_model.out 2>&1', exitstat=sh)
+  end function sh
+
+  !> Whole file as a string; '' if it does not exist.
+  function slurp(path) result(s)
+    character(len=*), intent(in) :: path
+    character(len=:), allocatable :: s
+    integer :: u, n, ios
+    s = ''
+    open (newunit=u, file=path, access='stream', form='unformatted', status='old', action='read', iostat=ios)
+    if (ios /= 0) return
+    inquire (unit=u, size=n)
+    if (n > 0) then
+      deallocate (s)
+      allocate (character(len=n) :: s)
+      read (u, iostat=ios) s
+    end if
+    close (u)
+  end function slurp
 
 end program test_framework
