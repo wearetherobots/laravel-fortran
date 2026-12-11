@@ -3,7 +3,9 @@
   <p class="muted">{{ count }} records. RECL=148. Indexed from 1.</p>
   <table>
     <tr><th>ID</th><th>Title</th><th>Author</th><th>Year</th></tr>
-    {!! rows !!}
+    @foreach(rows as row)
+    <tr><td>{{ row.id | I3.3 }}</td><td><a href="/papers/{{ row.id }}">{{ row.title }}</a></td><td>{{ row.author }}</td><td>{{ row.year }}</td></tr>
+    @endforeach
   </table>
 </section>
 

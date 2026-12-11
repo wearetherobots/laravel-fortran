@@ -16,24 +16,23 @@ contains
     type(model_t) :: papers
     type(kv_t), allocatable :: ctx(:), rowctx(:)
     type(row_t), allocatable :: rows(:)
-    character(len=:), allocatable :: html
+    type(kv_list_t), allocatable :: lists(:)
     integer :: i
 
     papers = paper()
     rows = papers%all()
-    html = ''
+    allocate (lists(0))
     do i = 1, size(rows)
       if (allocated(rowctx)) deallocate (rowctx)
       call kv_set(rowctx, 'id', rows(i)%get('id'))
       call kv_set(rowctx, 'title', rows(i)%get('title'))
       call kv_set(rowctx, 'author', rows(i)%get('author'))
       call kv_set(rowctx, 'year', rows(i)%get('year'))
-      html = html//view('papers.row', rowctx)
+      call kv_list_push(lists, 'rows', rowctx)
     end do
-    call kv_set(ctx, 'rows', html)
     call kv_set(ctx, 'count', str(size(rows)))
     call kv_set(ctx, '_token', req%csrf)
-    call res%html(view('papers.index', ctx, 'layouts.app'))
+    call res%html(view('papers.index', ctx, 'layouts.app', lists))
   end subroutine paper_index
 
   subroutine paper_show(req, res)
