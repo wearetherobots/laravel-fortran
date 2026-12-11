@@ -2,7 +2,7 @@
 !
 !   IMPLICIT-NONE       Every request input must be declared on the route, or the request is
 !                       rejected with 422. Tracking parameters die here. You're welcome.
-!   VERIFY-CSRF-TOKEN   POSTs must carry the token from the XSRF-TOKEN cookie, else 419.
+!   VERIFY-CSRF-TOKEN   POST/PUT/PATCH/DELETE must carry the token from the XSRF-TOKEN cookie, else 419.
 !   PUNCH-CARD-HEADERS  Adds X-Powered-By and friends.
 !   XSRF-COOKIE         Hands out the CSRF cookie.
 module fv_middleware
@@ -70,7 +70,7 @@ contains
     character(len=:), allocatable :: key
     do i = 1, size(req%input)
       key = req%input(i)%key
-      if (key == '_token') cycle
+      if (key == '_token' .or. key == '_method') cycle
       if (index(','//req%declared//',', ','//key//',') == 0) then
         call error_page(res, 422, 'IMPLICIT NONE', &
                         'Symbol '''//key//''' at (1) has no IMPLICIT type. '// &
@@ -85,7 +85,7 @@ contains
     type(request_t), intent(inout) :: req
     type(response_t), intent(inout) :: res
     logical, intent(inout) :: halt
-    if (req%method /= 'POST') return
+    if (req%method == 'GET' .or. req%method == 'HEAD' .or. req%method == 'OPTIONS') return
     if (req%csrf_is_new .or. req%get('_token') /= req%csrf) then
       call error_page(res, 419, 'Page Expired', &
                       'CSRF token mismatch. Like your punch cards, it got shuffled.')

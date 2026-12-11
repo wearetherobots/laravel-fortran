@@ -17,6 +17,9 @@ program test_framework
   call test_foreach()
   call test_orm()
   call test_kernel()
+  call test_orm_update()
+  call test_orm_delete()
+  call test_method_spoofing()
 
   write (*, '(A)') ''
   write (*, '(A)') '  Tests: '//str(passed)//' passed, '//str(failed)//' failed'
@@ -137,6 +140,117 @@ contains
     res = kernel_dispatch(req)
     call check('unknown route gets 404', res%status == 404)
   end subroutine test_kernel
+
+  subroutine test_orm_update()
+    type(model_t) :: m
+    type(kv_t), allocatable :: a(:), b(:)
+    type(row_t) :: r
+    integer :: id, u
+    character(len=13) :: raw
+    call execute_command_line('mkdir -p database')
+    m = model('test_updates', [column('name', 10), column('size', 3)])
+    call m%migrate()
+    call kv_set(a, 'name', 'first')
+    call kv_set(a, 'size', '1')
+    id = m%create(a)
+    call kv_set(a, 'name', 'second')
+    call kv_set(a, 'size', '2')
+    id = m%create(a)
+    call kv_set(b, 'size', '7')
+    call check('update returns true for a live record', m%update(1, b))
+    open (newunit=u, file=m%path(), access='stream', form='unformatted', action='read')
+    read (u, pos=(1 - 1)*m%recl() + 1) raw
+    close (u)
+    call check('update rewrites in place at (id-1)*RECL+1', raw == 'first     7  ')
+    call check('find after update', m%find(1, r))
+    call check('update touches only the given columns', r%get('name') == 'first')
+    call check('find the untouched record', m%find(2, r))
+    call check('update leaves other records alone', r%get('size') == '2')
+    call check('update does not grow the file', m%slots() == 2)
+    call check('update of a missing id is false', .not. m%update(3, b))
+    call execute_command_line('rm -f database/test_updates.dat')
+  end subroutine test_orm_update
+
+  subroutine test_orm_delete()
+    type(model_t) :: m
+    type(kv_t), allocatable :: a(:)
+    type(row_t) :: r
+    type(row_t), allocatable :: rows(:)
+    integer :: id, n
+    call execute_command_line('mkdir -p database')
+    m = model('test_deletes', [column('name', 10), column('size', 3)])
+    call m%migrate()
+    call kv_set(a, 'name', 'one')
+    call kv_set(a, 'size', '1')
+    id = m%create(a)
+    call kv_set(a, 'name', 'two')
+    id = m%create(a)
+    call check('delete returns true for a live record', m%delete(1))
+    call check('find skips a soft-deleted record', .not. m%find(1, r))
+    rows = m%all()
+    call check('all skips a soft-deleted record', size(rows) == 1 .and. rows(1)%id == 2)
+    call check('count ignores soft-deleted records', m%count() == 1)
+    inquire (file=m%path(), size=n)
+    call check('deleted record keeps its slot and RECL', m%recl() == 13 .and. n == 2*13)
+    call check('find after delete still finds id 2', m%find(2, r))
+    call check('ids never shift after delete', r%get('name') == 'two')
+    call check('delete twice is false', .not. m%delete(1))
+    call check('update of a deleted record is false', .not. m%update(1, a))
+    call check('create after delete appends a new id', m%create(a) == 3)
+    call execute_command_line('rm -f database/test_deletes.dat')
+  end subroutine test_orm_delete
+
+  subroutine test_method_spoofing()
+    type(request_t) :: req
+    type(response_t) :: res
+    type(model_t) :: papers
+    type(kv_t), allocatable :: a(:)
+    type(row_t) :: r
+    integer :: id
+    call execute_command_line('mkdir -p database; cp -f database/papers.dat database/papers.dat.bak 2>/dev/null')
+    papers = model('papers', [column('title', 96), column('author', 48), column('year', 4)])
+    call papers%migrate()
+    call kv_set(a, 'title', 'Old title')
+    call kv_set(a, 'author', 'J. Backus')
+    call kv_set(a, 'year', '1957')
+    id = papers%create(a)
+
+    req = fake('POST', '/papers/1?_method=PUT&title=New+title')
+    res = kernel_dispatch(req)
+    call check('spoofed PUT without CSRF token gets 419', res%status == 419)
+    req = authed(fake('POST', '/papers/1?_method=PUT&title=New+title&utm_source=x'))
+    res = kernel_dispatch(req)
+    call check('spoofed PUT still enforces IMPLICIT NONE', res%status == 422)
+    req = authed(fake('POST', '/papers/1?_method=put&title=New+title'))
+    res = kernel_dispatch(req)
+    call check('POST _method=PUT dispatches as PUT', req%method == 'PUT' .and. res%status == 303)
+    call check('PUT /papers/{id} redirects to the record', kv_get(res%headers, 'Location') == '/papers/1')
+    call check('find after PUT', papers%find(1, r))
+    call check('PUT /papers/{id} updates the record', r%get('title') == 'New title')
+    call check('PUT /papers/{id} keeps unsent fields', r%get('author') == 'J. Backus' .and. r%get('year') == '1957')
+    req = authed(fake('POST', '/papers/1?_method=PUT&year=99999'))
+    res = kernel_dispatch(req)
+    call check('PUT /papers/{id} validates the year', res%status == 422)
+    req = authed(fake('POST', '/papers/1?_method=DELETE'))
+    res = kernel_dispatch(req)
+    call check('POST _method=DELETE dispatches as DELETE', req%method == 'DELETE' .and. res%status == 303)
+    call check('DELETE /papers/{id} redirects to /papers', kv_get(res%headers, 'Location') == '/papers')
+    call check('DELETE /papers/{id} soft-deletes', .not. papers%find(1, r) .and. papers%slots() == 1)
+    req = authed(fake('DELETE', '/papers/1'))
+    res = kernel_dispatch(req)
+    call check('DELETE of a deleted record is 404', res%status == 404)
+    call execute_command_line('rm -f database/papers.dat; '// &
+                              'mv -f database/papers.dat.bak database/papers.dat 2>/dev/null')
+  end subroutine test_method_spoofing
+
+  !> A fake request that carries a valid CSRF cookie and the matching _token.
+  function authed(r) result(req)
+    type(request_t), intent(in) :: r
+    type(request_t) :: req
+    req = r
+    req%csrf_is_new = .false.
+    call kv_set(req%input, '_token', req%csrf)
+  end function authed
 
   function fake(method, uri) result(req)
     character(len=*), intent(in) :: method, uri
