@@ -14,6 +14,7 @@ program test_framework
   call test_strings()
   call test_router()
   call test_templates()
+  call test_foreach()
   call test_orm()
   call test_kernel()
   call test_orm_update()
@@ -76,6 +77,28 @@ contains
     call check('@csrf renders a hidden field', &
                index(render_string('@csrf', ctx), 'name="_token" value="abc"') > 0)
   end subroutine test_templates
+
+  subroutine test_foreach()
+    type(kv_t), allocatable :: ctx(:), item(:)
+    type(kv_list_t), allocatable :: lists(:)
+    character(len=*), parameter :: tpl = '[@foreach(rows as row)<{{ row.id | I3.3 }}:{{ row.title }}>@endforeach]'
+    allocate (ctx(0), lists(0))
+    call check('@foreach with zero items renders nothing', render_string(tpl, ctx, lists) == '[]')
+    call check('@foreach without lists renders nothing', render_string(tpl, ctx) == '[]')
+    call kv_set(item, 'id', '1')
+    call kv_set(item, 'title', 'FORTRAN')
+    call kv_list_push(lists, 'rows', item)
+    deallocate (item)
+    call kv_set(item, 'id', '2')
+    call kv_set(item, 'title', '<FFT>')
+    call kv_list_push(lists, 'rows', item)
+    call check('@foreach renders two items in order', &
+               render_string(tpl, ctx, lists) == '[<001:FORTRAN><002:&lt;FFT&gt;>]')
+    call check('@foreach escapes inside the loop', index(render_string(tpl, ctx, lists), '<FFT>') == 0)
+    call kv_set(ctx, 'who', 'outer')
+    call check('@foreach sees the outer context', &
+               render_string('@foreach(rows as r){{ who }}@endforeach', ctx, lists) == 'outerouter')
+  end subroutine test_foreach
 
   subroutine test_orm()
     type(model_t) :: m
